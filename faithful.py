@@ -227,28 +227,12 @@ class Faithful(gl.Contract):
             )
             return gl.nondet.exec_prompt(prompt)
 
-        def equivalence_func(leader_result, validator_result):
-            if not isinstance(leader_result, gl.vm.Return):
-                return False
-            if not isinstance(validator_result, gl.vm.Return):
-                return False
-            leader = parse_result(leader_result.calldata)
-            validator = parse_result(validator_result.calldata)
-            if not leader or not validator:
-                return False
-            leader_parts = leader.split("|")
-            validator_parts = validator.split("|")
-            if leader_parts[0] != validator_parts[0]:
-                return False
-            if leader_parts[0] == "DISTORTED" and leader_parts[2] != validator_parts[2]:
-                return False
-            diff = int(leader_parts[1]) - int(validator_parts[1])
-            if diff < 0:
-                diff = -diff
-            return diff <= 20
-
         raw_result = gl.eq_principle.prompt_comparative(
-            nondet_func, equivalence_func
+            nondet_func,
+            "The verdict before the first | must match exactly, the score "
+            "after it must be within 20 points, and for a DISTORTED "
+            "verdict the error type must match. The reason wording may "
+            "differ.",
         )
         parsed = parse_result(raw_result)
         if not parsed:
