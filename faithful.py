@@ -1,5 +1,65 @@
-# { "Depends": "py-genlayer:test" }
+# { "Depends": "py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6" }
 from genlayer import *
+
+
+def _clean_token(token):
+    return token.strip("\"'()[]{}<>,;:!?|\\")
+
+
+def _has_digit(token):
+    for ch in token:
+        if ch.isdigit():
+            return True
+    return False
+
+
+def _invariants(text):
+    found = []
+    for raw in text.split():
+        token = _clean_token(raw)
+        if not token:
+            continue
+        lowered = token.lower()
+        candidate = ""
+        if "://" in lowered or lowered.startswith("www."):
+            candidate = lowered.rstrip(".")
+        elif "@" in lowered and "." in lowered:
+            candidate = lowered.rstrip(".")
+        elif _has_digit(token):
+            kept = ""
+            for ch in lowered:
+                if ch.isalnum() or ch in ".-/:" :
+                    kept += ch
+            candidate = kept.strip(".-/:" )
+        if candidate and candidate not in found:
+            found.append(candidate)
+        if len(found) >= 50:
+            break
+    return found
+
+
+def _missing_invariants(source_text, translated_text):
+    haystack = translated_text.lower().replace(",", "")
+    missing = []
+    for invariant in _invariants(source_text):
+        if invariant.replace(",", "") not in haystack:
+            missing.append(invariant)
+    return missing
+
+
+def _validate(source_text, translated_text, source_language, target_language):
+    if len(source_text.strip()) < 10 or len(source_text.strip()) > 4000:
+        raise gl.vm.UserError("source_text must be 10-4000 characters")
+    if len(translated_text.strip()) < 10 or len(translated_text.strip()) > 4000:
+        raise gl.vm.UserError("translated_text must be 10-4000 characters")
+    if len(source_language.strip()) < 2 or len(source_language.strip()) > 40:
+        raise gl.vm.UserError("source_language must be 2-40 characters")
+    if len(target_language.strip()) < 2 or len(target_language.strip()) > 40:
+        raise gl.vm.UserError("target_language must be 2-40 characters")
+    if source_language.strip().lower() == target_language.strip().lower():
+        raise gl.vm.UserError("source and target languages must differ")
+    if source_text.strip().lower() == translated_text.strip().lower():
+        raise gl.vm.UserError("translated_text is identical to source_text")
 
 
 class Faithful(gl.Contract):
@@ -49,67 +109,11 @@ class Faithful(gl.Contract):
         self.last_reason = "No translation checked yet."
         self.last_missing_invariants = ""
 
-    def _clean_token(self, token):
-        return token.strip("\"'()[]{}<>,;:!?|\\")
-
-    def _has_digit(self, token):
-        for ch in token:
-            if ch.isdigit():
-                return True
-        return False
-
-    def _invariants(self, text):
-        found = []
-        for raw in text.split():
-            token = self._clean_token(raw)
-            if not token:
-                continue
-            lowered = token.lower()
-            candidate = ""
-            if "://" in lowered or lowered.startswith("www."):
-                candidate = lowered.rstrip(".")
-            elif "@" in lowered and "." in lowered:
-                candidate = lowered.rstrip(".")
-            elif self._has_digit(token):
-                kept = ""
-                for ch in lowered:
-                    if ch.isalnum() or ch in ".-/:" :
-                        kept += ch
-                candidate = kept.strip(".-/:" )
-            if candidate and candidate not in found:
-                found.append(candidate)
-            if len(found) >= 50:
-                break
-        return found
-
-    def _missing_invariants(self, source_text, translated_text):
-        haystack = translated_text.lower().replace(",", "")
-        missing = []
-        for invariant in self._invariants(source_text):
-            if invariant.replace(",", "") not in haystack:
-                missing.append(invariant)
-        return missing
-
-    def _validate(self, source_text, translated_text,
-                  source_language, target_language):
-        if len(source_text.strip()) < 10 or len(source_text.strip()) > 4000:
-            raise gl.vm.UserError("source_text must be 10-4000 characters")
-        if len(translated_text.strip()) < 10 or len(translated_text.strip()) > 4000:
-            raise gl.vm.UserError("translated_text must be 10-4000 characters")
-        if len(source_language.strip()) < 2 or len(source_language.strip()) > 40:
-            raise gl.vm.UserError("source_language must be 2-40 characters")
-        if len(target_language.strip()) < 2 or len(target_language.strip()) > 40:
-            raise gl.vm.UserError("target_language must be 2-40 characters")
-        if source_language.strip().lower() == target_language.strip().lower():
-            raise gl.vm.UserError("source and target languages must differ")
-        if source_text.strip().lower() == translated_text.strip().lower():
-            raise gl.vm.UserError("translated_text is identical to source_text")
-
     @gl.public.view
     def preview_invariants(self, source_text: str, translated_text: str) -> str:
         """Free deterministic pre-check: which invariants would fail?"""
-        checked = self._invariants(source_text)
-        missing = self._missing_invariants(source_text, translated_text)
+        checked = _invariants(source_text)
+        missing = _missing_invariants(source_text, translated_text)
         if not checked:
             return "OK: no numbers, dates, URLs or emails to preserve"
         if missing:
@@ -152,9 +156,8 @@ class Faithful(gl.Contract):
     @gl.public.write
     def check_translation(self, source_text: str, translated_text: str,
                           source_language: str, target_language: str) -> str:
-        self._validate(source_text, translated_text,
-                       source_language, target_language)
-        missing = self._missing_invariants(source_text, translated_text)
+        _validate(source_text, translated_text, source_language, target_language)
+        missing = _missing_invariants(source_text, translated_text)
         missing_text = ", ".join(missing) if missing else "none"
 
         def parse_result(raw):
@@ -172,8 +175,6 @@ class Faithful(gl.Contract):
             if not digits:
                 return ""
             score = int(digits)
-            if score < 0:
-                score = 0
             if score > 100:
                 score = 100
             if missing and score > 59:
