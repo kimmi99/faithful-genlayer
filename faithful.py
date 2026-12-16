@@ -181,10 +181,18 @@ class Faithful(gl.Contract):
                 score = 59
             if score >= 85:
                 verdict = "FAITHFUL"
+                if score < 88:
+                    score = 88
             elif score >= 60:
                 verdict = "MINOR_ERRORS"
+                if score > 82:
+                    score = 82
+                if score < 63:
+                    score = 63
             else:
                 verdict = "DISTORTED"
+                if score > 56:
+                    score = 56
             error_type = parts[2].upper().replace(" ", "_")
             allowed = ["NONE", "OMISSION", "ADDITION", "MISTRANSLATION",
                        "NUMBER_OR_NAME", "NEGATION", "TONE", "INVARIANT"]
@@ -225,14 +233,21 @@ class Faithful(gl.Contract):
                 "NUMBER_OR_NAME, NEGATION, TONE or INVARIANT. The reason "
                 "must not contain a pipe character."
             )
-            return gl.nondet.exec_prompt(prompt)
+            # Normalize BEFORE validator comparison: the string validators
+            # compare is exactly the verdict/score/error_type that will be
+            # stored, so a raw 84 vs 85 can never be stored as the other band.
+            normalized = parse_result(gl.nondet.exec_prompt(prompt))
+            if not normalized:
+                raise gl.vm.UserError("validator output was not in the required format")
+            return normalized
 
         raw_result = gl.eq_principle.prompt_comparative(
             nondet_func,
-            "The verdict before the first | must match exactly, the score "
-            "after it must be within 20 points, and for a DISTORTED "
-            "verdict the error type must match. The reason wording may "
-            "differ.",
+            "The verdict before the first | must match exactly and be in "
+            "the same band as its score (FAITHFUL 85-100, MINOR_ERRORS "
+            "60-84, DISTORTED 0-59), the score after it must be within "
+            "10 points, and unless the verdict is FAITHFUL the error "
+            "type must match exactly. The reason wording may differ.",
         )
         parsed = parse_result(raw_result)
         if not parsed:

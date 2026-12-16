@@ -42,3 +42,6 @@ State keeps counters per verdict, invariant-failure count, and the last result w
 - Invariants must be preserved literally: reformatting a date (15/12/2026 → 2026-12-15) or spelling out a number will be flagged as a missing invariant. That strictness is intentional for gated documents, and `preview_invariants` lets callers check before submitting.
 - The semantic layer is an LLM judgement under validator consensus, not a proof. Borderline translations can land in adjacent bands; the equivalence principle only requires material agreement.
 - Texts are limited to 4000 characters per check.
+
+## Fix after steward review (16 Dec 2026)
+Score/verdict/error-type normalization now runs inside the function passed to `prompt_comparative`, so validators compare exactly the verdict that will be stored. Scores are also canonicalized away from band boundaries (FAITHFUL >=88, MINOR_ERRORS 63-82, DISTORTED <=56), so a raw 84 vs 85 disagreement can never be stored as the other band.
